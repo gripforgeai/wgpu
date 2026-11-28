@@ -94,7 +94,7 @@ mod command;
 mod conv;
 mod device;
 mod fence;
-// GripForge (player/vendor): a GL program linked in two halves on the web (KHR_parallel_shader_compile).
+// GripForge: a GL program linked in two halves on the web (KHR_parallel_shader_compile).
 mod gripforge_link;
 mod queue;
 
