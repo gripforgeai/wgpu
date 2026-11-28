@@ -259,6 +259,8 @@ mod api;
 mod backend;
 mod cmp;
 mod dispatch;
+// GripForge: a render pipeline the browser still builds (gripforge_pending.rs).
+pub mod gripforge_pending;
 mod macros;
 pub mod util;
 
