@@ -3,6 +3,8 @@
 mod defined_non_null_js_value;
 mod ext_bindings;
 mod gripforge_life; // GripForge (MOT-133): a buffer nothing uses any more is destroyed.
+// GripForge: a render or compute pipeline the browser builds on its own threads (create*PipelineAsync).
+pub(crate) mod gripforge_async;
 #[allow(clippy::allow_attributes)]
 pub(crate) mod webgpu_sys;
 
@@ -1440,14 +1442,16 @@ pub struct WebPipelineLayout {
 
 #[derive(Debug, Clone)]
 pub struct WebRenderPipeline {
-    pub(crate) inner: webgpu_sys::GpuRenderPipeline,
+    /// GripForge (`gripforge_async.rs`): asked with `createRenderPipelineAsync`.
+    pub(crate) inner: gripforge_async::AsyncPipeline<gripforge_async::Render>,
     /// Unique identifier for this RenderPipeline.
     ident: crate::cmp::Identifier,
 }
 
 #[derive(Debug, Clone)]
 pub struct WebComputePipeline {
-    pub(crate) inner: webgpu_sys::GpuComputePipeline,
+    /// GripForge (`gripforge_async.rs`): asked with `createComputePipelineAsync`.
+    pub(crate) inner: gripforge_async::AsyncPipeline<gripforge_async::Compute>,
     /// Unique identifier for this ComputePipeline.
     ident: crate::cmp::Identifier,
 }
@@ -2404,7 +2408,8 @@ impl dispatch::DeviceInterface for WebDevice {
         let mapped_primitive = map_primitive_state(&desc.primitive);
         mapped_desc.set_primitive(&mapped_primitive);
 
-        let render_pipeline = self.inner.create_render_pipeline(&mapped_desc).unwrap();
+        // GripForge (gripforge_async.rs): built on the browser's threads; the one who asked may wait for it.
+        let render_pipeline = gripforge_async::AsyncPipeline::start(&self.inner, mapped_desc);
 
         WebRenderPipeline {
             inner: render_pipeline,
@@ -2445,7 +2450,8 @@ impl dispatch::DeviceInterface for WebDevice {
             mapped_desc.set_label(label);
         }
 
-        let compute_pipeline = self.inner.create_compute_pipeline(&mapped_desc);
+        // GripForge (gripforge_async.rs): built on the browser's threads; the one who asked may wait for it.
+        let compute_pipeline = gripforge_async::AsyncPipeline::start(&self.inner, mapped_desc);
 
         WebComputePipeline {
             inner: compute_pipeline,
@@ -3092,7 +3098,7 @@ impl Drop for WebPipelineLayout {
 
 impl dispatch::RenderPipelineInterface for WebRenderPipeline {
     fn get_bind_group_layout(&self, index: u32) -> dispatch::DispatchBindGroupLayout {
-        let bind_group_layout = self.inner.get_bind_group_layout(index);
+        let bind_group_layout = self.inner.get().get_bind_group_layout(index);
 
         WebBindGroupLayout {
             inner: bind_group_layout,
@@ -3109,7 +3115,7 @@ impl Drop for WebRenderPipeline {
 
 impl dispatch::ComputePipelineInterface for WebComputePipeline {
     fn get_bind_group_layout(&self, index: u32) -> dispatch::DispatchBindGroupLayout {
-        let bind_group_layout = self.inner.get_bind_group_layout(index);
+        let bind_group_layout = self.inner.get().get_bind_group_layout(index);
 
         WebBindGroupLayout {
             inner: bind_group_layout,
@@ -3481,7 +3487,7 @@ impl Drop for WebPipelineCache {
 
 impl dispatch::ComputePassInterface for WebComputePassEncoder {
     fn set_pipeline(&mut self, pipeline: &dispatch::DispatchComputePipeline) {
-        let pipeline = &pipeline.as_webgpu().inner;
+        let pipeline = pipeline.as_webgpu().inner.get();
         self.inner.set_pipeline(pipeline);
     }
 
@@ -3576,7 +3582,7 @@ impl Drop for WebComputePassEncoder {
 
 impl dispatch::RenderPassInterface for WebRenderPassEncoder {
     fn set_pipeline(&mut self, pipeline: &dispatch::DispatchRenderPipeline) {
-        let pipeline = &pipeline.as_webgpu().inner;
+        let pipeline = pipeline.as_webgpu().inner.get();
 
         self.inner.set_pipeline(pipeline);
     }
@@ -3868,7 +3874,7 @@ impl Drop for WebCommandBuffer {
 
 impl dispatch::RenderBundleEncoderInterface for WebRenderBundleEncoder {
     fn set_pipeline(&mut self, pipeline: &dispatch::DispatchRenderPipeline) {
-        let pipeline = &pipeline.as_webgpu().inner;
+        let pipeline = pipeline.as_webgpu().inner.get();
         self.inner.set_pipeline(pipeline);
     }
 

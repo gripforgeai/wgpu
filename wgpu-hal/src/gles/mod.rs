@@ -94,9 +94,12 @@ mod command;
 mod conv;
 mod device;
 mod fence;
+// GripForge: a GL program linked in two halves on the web (KHR_parallel_shader_compile).
+mod gripforge_link;
 mod queue;
 
 pub use fence::Fence;
+pub use gripforge_link::{take_pending_program, PendingProgram};
 
 #[cfg(not(any(windows, webgl)))]
 pub use self::egl::{AdapterContext, AdapterContextLock};
@@ -249,6 +252,9 @@ bitflags::bitflags! {
         /// `GL_ARB_shader_image_load_store`; GLES needs `GL_NV_image_formats`
         /// (which itself depends on `GL_EXT_texture_norm16`).
         const TEXTURE_FORMAT_NORM16_STORAGE = 1 << 20;
+        /// GripForge: the browser compiles and links on its own threads (`KHR_parallel_shader_compile`, WebGL2
+        /// only): a program's link is read once it is over (`gripforge_link.rs`).
+        const PARALLEL_SHADER_COMPILE = 1 << 21;
     }
 }
 
@@ -741,9 +747,10 @@ type SamplerBindMap = [Option<u8>; MAX_TEXTURE_SLOTS];
 struct PipelineInner {
     program: glow::Program,
     sampler_map: SamplerBindMap,
-    first_instance_location: Option<glow::UniformLocation>,
-    immediates_descs: ArrayVec<ImmediateDesc, MAX_IMMEDIATES_COMMANDS>,
     clip_distance_count: u32,
+    /// GripForge (`gripforge_link.rs`): the first instance location and the immediates, read from the linked
+    /// program once its link is over.
+    linked: gripforge_link::Linked,
 }
 
 #[cfg(send_sync)]
