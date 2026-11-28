@@ -1297,7 +1297,7 @@ pub struct WebBindGroupLayout {
 #[derive(Debug, Clone)]
 pub struct WebBindGroup {
     pub(crate) inner: webgpu_sys::GpuBindGroup,
-    _buffers: Vec<Rc<gripforge_life::BufferLife>>,
+    _held: Vec<gripforge_life::Held>,
     /// Unique identifier for this BindGroup.
     ident: crate::cmp::Identifier,
 }
@@ -1305,6 +1305,7 @@ pub struct WebBindGroup {
 #[derive(Debug, Clone)]
 pub struct WebTextureView {
     pub(crate) inner: webgpu_sys::GpuTextureView,
+    life: Option<Rc<gripforge_life::TextureLife>>,
     /// Unique identifier for this TextureView.
     ident: crate::cmp::Identifier,
 }
@@ -1400,6 +1401,7 @@ pub struct WebTexture {
     ///   this `WebTexture` is dropped, signalling that wgpu is done with the
     ///   handle.
     drop_guard: Option<Rc<DropGuard>>,
+    life: Option<Rc<gripforge_life::TextureLife>>,
     /// Unique identifier for this Texture.
     ident: crate::cmp::Identifier,
 }
@@ -1885,6 +1887,7 @@ impl WebDevice {
         WebTexture {
             inner: texture,
             drop_guard: Some(Rc::new(DropGuard::new(drop_callback))),
+            life: None,
             ident: crate::cmp::Identifier::create(),
         }
         .into()
@@ -2265,7 +2268,7 @@ impl dispatch::DeviceInterface for WebDevice {
 
         WebBindGroup {
             inner: bind_group,
-            _buffers: gripforge_life::of(desc),
+            _held: gripforge_life::of(desc),
             ident: crate::cmp::Identifier::create(),
         }
         .into()
@@ -2496,6 +2499,7 @@ impl dispatch::DeviceInterface for WebDevice {
 
         let texture = self.inner.create_texture(&mapped_desc).unwrap();
         WebTexture {
+            life: Some(gripforge_life::TextureLife::new(&texture)),
             inner: texture,
             drop_guard: None,
             ident: crate::cmp::Identifier::create(),
@@ -2942,11 +2946,6 @@ impl Drop for WebBindGroupLayout {
 impl dispatch::BindGroupInterface for WebBindGroup {}
 
 impl dispatch::TextureViewInterface for WebTextureView {}
-impl Drop for WebTextureView {
-    fn drop(&mut self) {
-        // no-op
-    }
-}
 
 impl dispatch::SamplerInterface for WebSampler {}
 impl Drop for WebSampler {
@@ -3027,6 +3026,7 @@ impl dispatch::TextureInterface for WebTexture {
 
         WebTextureView {
             inner: view,
+            life: self.life.clone(),
             ident: crate::cmp::Identifier::create(),
         }
         .into()
@@ -3036,12 +3036,6 @@ impl dispatch::TextureInterface for WebTexture {
         if self.drop_guard.is_none() {
             self.inner.destroy();
         }
-    }
-}
-impl Drop for WebTexture {
-    fn drop(&mut self) {
-        // The drop callback for external textures is fired by `DropGuard`'s
-        // own `Drop` impl when the last `Rc<DropGuard>` clone is released.
     }
 }
 
@@ -4376,6 +4370,7 @@ impl dispatch::SurfaceInterface for WebSurface {
         let web_surface_texture = WebTexture {
             inner: surface_texture,
             drop_guard: None,
+            life: None,
             ident: crate::cmp::Identifier::create(),
         };
 
