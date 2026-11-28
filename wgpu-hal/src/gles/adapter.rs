@@ -691,6 +691,11 @@ impl super::Adapter {
             wgt::GlDebugFns::Disabled => false,
         };
         private_caps.set(super::PrivateCapabilities::DEBUG_FNS, debug_fns_enabled);
+        // GripForge (gripforge_link.rs): glow asks the extension when it makes the context; on the web only.
+        private_caps.set(
+            super::PrivateCapabilities::PARALLEL_SHADER_COMPILE,
+            cfg!(webgl) && extensions.contains("KHR_parallel_shader_compile"),
+        );
         private_caps.set(
             super::PrivateCapabilities::INVALIDATE_FRAMEBUFFER,
             supported((3, 0), (4, 3)),
