@@ -1,0 +1,52 @@
+# GripForge fork: builds and tests the crates GripForge changes (wgpu, wgpu-hal), natively and for
+# wasm32-unknown-unknown with each web backend (WebGPU, WebGL2). The upstream workflows are disabled in this fork.
+name: GripForge
+
+on:
+  push:
+    branches: ["feat/gripforge-**"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  native:
+    name: Native (build + tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gripforge-native-${{ github.ref_name }}
+      - name: Build
+        run: cargo build --locked -p wgpu -p wgpu-hal
+      - name: Tests
+        run: cargo test --locked -p wgpu -p wgpu-hal --lib
+
+  wasm:
+    name: wasm32 (${{ matrix.backend }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [webgpu, webgl]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gripforge-wasm-${{ matrix.backend }}-${{ github.ref_name }}
+      - name: Build
+        run: cargo build --locked -p wgpu --target wasm32-unknown-unknown --no-default-features --features ${{ matrix.backend }},wgsl
+      - name: Build (default features)
+        run: cargo build --locked -p wgpu --target wasm32-unknown-unknown --features ${{ matrix.backend }}
+      - name: Tests (build only, no browser)
+        run: cargo test --locked --no-run -p wgpu --lib --target wasm32-unknown-unknown --no-default-features --features ${{ matrix.backend }},wgsl
