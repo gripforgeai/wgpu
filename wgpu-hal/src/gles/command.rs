@@ -232,12 +232,14 @@ impl super::CommandEncoder {
     fn set_pipeline_inner(&mut self, inner: &super::PipelineInner) {
         self.cmd_buffer.commands.push(C::SetProgram(inner.program));
 
+        // GripForge (gripforge_link.rs): read from the linked program (waits only for one recorded before it was ready).
+        let linked = inner.linked.get(inner.program);
         self.state
             .first_instance_location
-            .clone_from(&inner.first_instance_location);
+            .clone_from(&linked.first_instance_location);
         self.state
             .immediates_descs
-            .clone_from(&inner.immediates_descs);
+            .clone_from(&linked.immediates_descs);
 
         // rebind textures, if needed
         let mut dirty_textures = 0u32;
