@@ -1,5 +1,5 @@
-//! GripForge (player/vendor/README-gripforge.md, written here, not in wgpu-hal 30.0.1): a GL program linked in two
-//! halves when the browser compiles on its own threads (`KHR_parallel_shader_compile`).
+//! GripForge (not in wgpu-hal 30.0.1): a GL program linked in two halves when the browser compiles on its own
+//! threads (`KHR_parallel_shader_compile`).
 //!
 //! wgpu-hal makes a render pipeline in one go: it compiles the shaders, links the program, then asks the link status
 //! and the uniform locations at once. On WebGL2 each of those questions waits for the driver: 50 to 450 ms on the
