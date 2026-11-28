@@ -2,6 +2,7 @@
 
 mod defined_non_null_js_value;
 mod ext_bindings;
+mod gripforge_life; // GripForge (MOT-133): a buffer nothing uses any more is destroyed.
 #[allow(clippy::allow_attributes)]
 pub(crate) mod webgpu_sys;
 
@@ -1296,6 +1297,7 @@ pub struct WebBindGroupLayout {
 #[derive(Debug, Clone)]
 pub struct WebBindGroup {
     pub(crate) inner: webgpu_sys::GpuBindGroup,
+    _buffers: Vec<Rc<gripforge_life::BufferLife>>,
     /// Unique identifier for this BindGroup.
     ident: crate::cmp::Identifier,
 }
@@ -1332,6 +1334,7 @@ struct WebBufferMapState {
 pub struct WebBuffer {
     /// The associated GPU buffer.
     pub(crate) inner: webgpu_sys::GpuBuffer,
+    life: Rc<gripforge_life::BufferLife>,
     /// The mapped array buffer and mapped range.
     mapping: Rc<RefCell<WebBufferMapState>>,
     /// Unique identifier for this Buffer.
@@ -1342,6 +1345,7 @@ impl WebBuffer {
     /// Creates a new web buffer for the given Javascript object and description.
     fn new(inner: webgpu_sys::GpuBuffer, desc: &crate::BufferDescriptor<'_>) -> Self {
         Self {
+            life: gripforge_life::BufferLife::new(&inner),
             inner,
             mapping: Rc::new(RefCell::new(WebBufferMapState {
                 mapped_buffer: None,
@@ -2261,6 +2265,7 @@ impl dispatch::DeviceInterface for WebDevice {
 
         WebBindGroup {
             inner: bind_group,
+            _buffers: gripforge_life::of(desc),
             ident: crate::cmp::Identifier::create(),
         }
         .into()
@@ -2869,7 +2874,7 @@ impl dispatch::QueueInterface for WebQueue {
             .collect::<Vec<webgpu_sys::GpuCommandBuffer>>();
 
         self.inner.submit(&array);
-
+        gripforge_life::submitted();
         0
     }
 
@@ -2935,11 +2940,6 @@ impl Drop for WebBindGroupLayout {
 }
 
 impl dispatch::BindGroupInterface for WebBindGroup {}
-impl Drop for WebBindGroup {
-    fn drop(&mut self) {
-        // no-op
-    }
-}
 
 impl dispatch::TextureViewInterface for WebTextureView {}
 impl Drop for WebTextureView {
@@ -2994,11 +2994,6 @@ impl dispatch::BufferInterface for WebBuffer {
 
     fn destroy(&self) {
         self.inner.destroy();
-    }
-}
-impl Drop for WebBuffer {
-    fn drop(&mut self) {
-        // no-op
     }
 }
 
